@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QKeyEvent>
 #include <QList>
+#include <QSet>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -23,10 +24,12 @@ class BubbleBullet : public QGraphicsPixmapItem
 {
 public:
     enum BulletType { Normal, Red, Enemy };
-    BubbleBullet(BulletType type = Normal, QGraphicsItem *parent = nullptr);
+    BubbleBullet(BulletType type = Normal, int damage = 1, QGraphicsItem *parent = nullptr);
     void updatePosition();
+    int getDamage() const { return damage; }
 private:
     int speed;
+    int damage;
     BulletType bulletType;
 };
 
@@ -38,6 +41,17 @@ public:
 private:
     int speed;
 };
+
+class EnergyItem : public QGraphicsPixmapItem
+{
+public:
+    EnergyItem(QGraphicsItem *parent = nullptr);
+    void updatePosition();
+private:
+    int speed;
+};
+
+
 
 class MainWindow : public QMainWindow
 {
@@ -59,8 +73,14 @@ private slots:
     void shootRedBullet();
     void enemyShootBullet();
     void spawnGold();
+    void spawnEnergy();
     void checkCollisions();
+    void updateShieldUI();
     void gameOver();
+    void restartGame();
+    int calculateStars(int score);
+    QString getComment(int stars);
+    void updateScoreAnimation();
 
 private:
     Ui::MainWindow *ui;
@@ -72,14 +92,21 @@ private:
     QTimer *bulletTimer;
     QTimer *enemyBulletTimer;
     QTimer *goldTimer;
+    QTimer *energyTimer;
+    QTimer *survivalTimer;
     QList<ButterflyEnemy*> enemies;
     QList<BubbleBullet*> bullets;
     QList<BubbleBullet*> redBullets;
     QList<BubbleBullet*> enemyBullets;
     QList<GoldItem*> goldItems;
+    QList<EnergyItem*> energyItems;
     enum Difficulty { Easy, Normal, Hard };
     Difficulty difficulty;
     int score;
+    int killCount;
+    int goldCount;
+    int comboCount;
+    int maxComboCount;
     bool gameRunning;
     bool gameStarted;
     bool difficultySelected;
@@ -90,9 +117,44 @@ private:
     QGraphicsTextItem *difficultyText;
     QGraphicsTextItem *scoreText;
     QGraphicsTextItem *highScoreText;
+    QList<QGraphicsPixmapItem*> shieldIcons;
+    QGraphicsPixmapItem *playerShieldEffect;
+    QGraphicsPixmapItem *achievementButton;
+    QGraphicsPixmapItem *restartButton;
+    QGraphicsTextItem *scoreDisplayText;
+    QTimer *scoreAnimationTimer;
+    int animatedScore;
+    QGraphicsScene *achievementScene;
+    QGraphicsView *achievementView;
+    QList<QGraphicsTextItem*> achievementTexts;
     int highScore;
     void loadHighScore();
     void saveHighScore();
+    
+    // 成就系统
+    struct Achievement {
+        QString name;
+        int target;
+        bool unlocked;
+    };
+    
+    Achievement killAchievements[3];
+    Achievement goldAchievements[3];
+    Achievement timeAchievements[3];
+    
+    int totalKills;
+    int totalGold;
+    int longestSurvivalTime;
+    int currentSurvivalTime;
+    
+    void initAchievements();
+    void checkAchievements();
+    void saveAchievements();
+    void loadAchievements();
+    QString showAchievement(Achievement &ach, const QString &type);
+    void showAchievementUI();
+    void closeAchievementUI();
+    bool eventFilter(QObject *obj, QEvent *event);
 };
 
 class FrogPlane : public QObject, public QGraphicsPixmapItem
@@ -110,10 +172,21 @@ public:
     bool isAlive() const { return health > 0; }
     int getHealth() const { return health; }
     int getMaxHealth() const { return maxHealth; }
+    bool isPoweredUp() const { return poweredUp; }
+    void setPoweredUp(bool powered);
+    bool isShielded() const { return shielded; }
+    void setShielded(bool shield);
+    int getShieldCount() const { return shieldCount; }
+    void addShield(int count = 1);
+    void setShieldCount(int count);
+    bool activateShield();
 private:
     int speed;
     int health;
     int maxHealth;
+    bool poweredUp;
+    bool shielded;
+    int shieldCount;
     QGraphicsRectItem *healthBar;
 };
 
