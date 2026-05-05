@@ -436,6 +436,8 @@ CMakeFiles/p1.dir/mainwindow.cpp.obj: D:\QT\p1\mainwindow.cpp \
  C:/Qt/6.10.2/mingw_64/include/QtCore/qlocale.h \
  C:/Qt/6.10.2/mingw_64/include/QtGui/qguiapplication_platform.h \
  C:/Qt/6.10.2/mingw_64/include/QtCore/QList \
+ C:/Qt/6.10.2/mingw_64/include/QtCore/QSet \
+ C:/Qt/6.10.2/mingw_64/include/QtCore/qset.h \
  D:/QT/p1/build/Desktop_Qt_6_10_2_MinGW_64_bit-Debug/p1_autogen/include/ui_mainwindow.h \
  C:/Qt/6.10.2/mingw_64/include/QtCore/QVariant \
  C:/Qt/6.10.2/mingw_64/include/QtCore/qvariant.h \
