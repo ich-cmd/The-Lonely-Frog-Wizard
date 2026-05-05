@@ -440,6 +440,8 @@ CMakeFiles/p1.dir/p1_autogen/mocs_compilation.cpp.obj: \
  C:/Qt/6.10.2/mingw_64/include/QtCore/QList \
  C:/Qt/6.10.2/mingw_64/include/QtCore/QSet \
  C:/Qt/6.10.2/mingw_64/include/QtCore/qset.h \
+ C:/Qt/6.10.2/mingw_64/include/QtCore/QSettings \
+ C:/Qt/6.10.2/mingw_64/include/QtCore/qsettings.h \
  C:/Qt/6.10.2/mingw_64/include/QtCore/qtmochelpers.h \
  C:/Qt/6.10.2/mingw_64/include/QtCore/qtmocconstants.h \
  C:/Qt/6.10.2/mingw_64/include/QtCore/q20algorithm.h

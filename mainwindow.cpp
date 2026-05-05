@@ -38,7 +38,7 @@ MainWindow::MainWindow(QWidget *parent)
     player->setPos(w/2 - player->pixmap().width()/2, h - player->pixmap().height() + 10 * SCALE);
     
     playerShieldEffect = new QGraphicsPixmapItem();
-    playerShieldEffect->setPixmap(QPixmap("defend.png").scaled(180 * SCALE, 180 * SCALE, Qt::KeepAspectRatio));
+    playerShieldEffect->setPixmap(QPixmap("defence.png").scaled(180 * SCALE, 180 * SCALE, Qt::KeepAspectRatio));
     playerShieldEffect->setVisible(false);
     playerShieldEffect->setZValue(-1);
 
@@ -64,6 +64,13 @@ MainWindow::MainWindow(QWidget *parent)
     titleText->setDefaultTextColor(Qt::black);
     titleText->setPos(SCREEN_WIDTH/2 - titleText->boundingRect().width()/2, 150 * SCALE);
     scene->addItem(titleText);
+
+    // 添加新手引导按钮
+    QGraphicsPixmapItem *tutorialButton = new QGraphicsPixmapItem();
+    tutorialButton->setPixmap(QPixmap("lead.png").scaled(70 * SCALE, 70 * SCALE, Qt::KeepAspectRatio));
+    tutorialButton->setPos(30 * SCALE, 30 * SCALE);
+    scene->addItem(tutorialButton);
+    tutorialButton->setData(0, "tutorial");
 
     difficultyText = new QGraphicsTextItem();
     difficultyText->setPlainText("选择难度：\n1 - 简单\n2 - 中等\n3 - 困难");
@@ -100,6 +107,18 @@ MainWindow::MainWindow(QWidget *parent)
         }
     });
     survivalTimer->start(1000);
+    
+    // 初始化新手引导状态
+    tutorialActive = false;
+    tutorialStep = 0;
+    tutorialPracticeMode = false;
+    tutorialScene = nullptr;
+    tutorialView = nullptr;
+    
+    // 如果是第一次玩游戏，延迟显示新手引导
+    // if (isFirstTimePlaying()) {
+    //     QTimer::singleShot(500, this, &MainWindow::showTutorial);
+    // }
 }
 
 MainWindow::~MainWindow()
@@ -177,6 +196,13 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     case Qt::Key_Q:
         qKeyPressed = true;
         break;
+    case Qt::Key_Escape:
+        // 如果在新手引导中，先关闭引导
+        if (tutorialActive) {
+            closeTutorial();
+        }
+        returnToStartScreen();
+        break;
     }
 }
 
@@ -203,9 +229,33 @@ void MainWindow::keyReleaseEvent(QKeyEvent *event)
         qKeyPressed = false;
         break;
     case Qt::Key_Space:
-        if (gameRunning && player && player->getShieldCount() > 0 && !player->isShielded()) {
+        if (gamePaused) {
+            togglePause();
+        } else if (gameRunning && player && player->getShieldCount() > 0 && !player->isShielded()) {
             player->activateShield();
             updateShieldUI();
+        } else if (tutorialActive && tutorialStep == 3) {
+            // 新手引导护盾步骤：允许按空格键体验护盾效果
+            if (tutorialScene) {
+                // 在新手引导场景中创建临时护盾效果演示
+                QGraphicsPixmapItem *shieldEffect = new QGraphicsPixmapItem();
+                shieldEffect->setPixmap(QPixmap("defence.png").scaled(80 * SCALE, 80 * SCALE, Qt::KeepAspectRatio));
+                int tw = tutorialView ? tutorialView->width() : 800;
+                int th = tutorialView ? tutorialView->height() : 600;
+                shieldEffect->setPos(tw/2 - 40 * SCALE, th/2 - 40 * SCALE);
+                tutorialScene->addItem(shieldEffect);
+                tutorialItems.append(shieldEffect);
+                
+                // 创建新的提示文本
+                QGraphicsTextItem *newTip = new QGraphicsTextItem();
+                QFont tipFont("STKaiti", 20 * SCALE);
+                newTip->setFont(tipFont);
+                newTip->setDefaultTextColor(Qt::green);
+                newTip->setPlainText("✅ 护盾已激活！点击屏幕继续 →");
+                newTip->setPos(tw/2 - newTip->boundingRect().width()/2, th - 80 * SCALE);
+                tutorialScene->addItem(newTip);
+                tutorialItems.append(newTip);
+            }
         }
         break;
     }
@@ -215,6 +265,13 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
 {
     if (!difficultySelected && !gameStarted) {
         QPoint clickPos = event->pos();
+        
+        // 检查是否点击新手引导按钮
+        if (clickPos.x() > 30 * SCALE && clickPos.x() < 100 * SCALE &&
+            clickPos.y() > 30 * SCALE && clickPos.y() < 100 * SCALE) {
+            showTutorial();
+            return;
+        }
         
         if (clickPos.y() > 300 * SCALE && clickPos.y() < 450 * SCALE) {
             if (clickPos.x() > 350 * SCALE && clickPos.x() < 450 * SCALE) {
@@ -267,6 +324,15 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
                 
                 updateShieldUI();
                 
+                // 添加暂停按钮
+                pauseButton = new QGraphicsPixmapItem();
+                pauseButton->setPixmap(QPixmap("stop.png").scaled(50 * SCALE, 50 * SCALE, Qt::KeepAspectRatio));
+                pauseButton->setPos(view->width() - 60 * SCALE, 50 * SCALE);
+                scene->addItem(pauseButton);
+                pauseButton->setData(0, "pause");
+                
+                gamePaused = false;
+                
                 enemyTimer->start(1500);
                 bulletTimer->start(300);
                 enemyBulletTimer->start(3000);
@@ -274,16 +340,32 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
                 energyTimer->start(4000);
             }
         }
-    } else if (!gameRunning && gameStarted) {
+    } else if (!gameRunning && gameStarted && !gamePaused) {
+        // 游戏结束状态（非暂停）
         QPoint clickPos = event->pos();
-        
-        if (restartButton && restartButton->contains(restartButton->mapFromScene(view->mapToScene(clickPos)))) {
-            restartGame();
-            return;
-        }
         
         if (achievementButton && achievementButton->contains(achievementButton->mapFromScene(view->mapToScene(clickPos)))) {
             showAchievementUI();
+            return;
+        }
+    } else if (gamePaused) {
+        // 暂停状态下点击继续按钮
+        if (continueButton && continueButton->scene()) {
+            QPoint clickPos = event->pos();
+            QPointF scenePos = view->mapToScene(clickPos);
+            QPointF itemPos = continueButton->mapFromScene(scenePos);
+            if (continueButton->contains(itemPos)) {
+                togglePause();
+                return;
+            }
+        }
+    }
+    
+    // 游戏进行中点击暂停按钮
+    if (gameRunning && !gamePaused && pauseButton) {
+        QPoint clickPos = event->pos();
+        if (pauseButton->contains(pauseButton->mapFromScene(view->mapToScene(clickPos)))) {
+            togglePause();
             return;
         }
     }
@@ -291,6 +373,12 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
 
 void MainWindow::restartGame()
 {
+    // 清理暂停相关的指针
+    pauseButton = nullptr;
+    continueButton = nullptr;
+    pauseOverlay = nullptr;
+    gamePaused = false;
+    
     scene->clear();
     view->setBackgroundBrush(QBrush(QImage("background.png").scaled(view->width(), view->height())));
     
@@ -326,12 +414,96 @@ void MainWindow::restartGame()
     highScoreText->setPos(view->width() - highScoreText->boundingRect().width() - 10 * SCALE, 10 * SCALE);
     scene->addItem(highScoreText);
     
+    // 添加暂停按钮
+    pauseButton = new QGraphicsPixmapItem();
+    pauseButton->setPixmap(QPixmap("stop.png").scaled(50 * SCALE, 50 * SCALE, Qt::KeepAspectRatio));
+    pauseButton->setPos(view->width() - 60 * SCALE, 50 * SCALE);
+    scene->addItem(pauseButton);
+    pauseButton->setData(0, "pause");
+    
+    gamePaused = false;
+    
     gameTimer->start(16);
     enemyTimer->start(1500);
     bulletTimer->start(300);
     enemyBulletTimer->start(3000);
     goldTimer->start(4000);
     energyTimer->start(4000);
+}
+
+void MainWindow::returnToStartScreen()
+{
+    // 停止所有定时器（带安全检查）
+    if (gameTimer) gameTimer->stop();
+    if (enemyTimer) enemyTimer->stop();
+    if (bulletTimer) bulletTimer->stop();
+    if (enemyBulletTimer) enemyBulletTimer->stop();
+    if (goldTimer) goldTimer->stop();
+    if (energyTimer) energyTimer->stop();
+    if (survivalTimer) survivalTimer->stop();
+    if (scoreAnimationTimer) scoreAnimationTimer->stop();
+    
+    // 重置游戏状态
+    gameRunning = false;
+    gameStarted = false;
+    difficultySelected = false;
+    gamePaused = false;
+    tutorialPracticeMode = false;
+    
+    // 清理暂停相关指针
+    pauseButton = nullptr;
+    continueButton = nullptr;
+    pauseOverlay = nullptr;
+    
+    // 重置玩家状态（带安全检查）
+    if (player && view) {
+        player->setPos(view->width()/2 - player->pixmap().width()/2, view->height() - player->pixmap().height() + 10 * SCALE);
+        player->resetHealth();
+        player->setShielded(false);
+        player->setShieldCount(0);
+    }
+    
+    // 重置分数和计数
+    score = 0;
+    killCount = 0;
+    goldCount = 0;
+    comboCount = 0;
+    maxComboCount = 0;
+    currentSurvivalTime = 0;
+    
+    // 清空场景
+    scene->clear();
+    view->setBackgroundBrush(QBrush(QImage("background.png").scaled(view->width(), view->height())));
+    
+    // 添加标题
+    titleText = new QGraphicsTextItem();
+    titleText->setPlainText("孤独的蛙法师");
+    QFont font("STKaiti", 48 * SCALE, QFont::Bold, true);
+    font.setItalic(true);
+    titleText->setFont(font);
+    titleText->setDefaultTextColor(Qt::black);
+    titleText->setPos(SCREEN_WIDTH/2 - titleText->boundingRect().width()/2, 150 * SCALE);
+    scene->addItem(titleText);
+    
+    // 添加新手引导按钮
+    QGraphicsPixmapItem *tutorialButton = new QGraphicsPixmapItem();
+    tutorialButton->setPixmap(QPixmap("lead.png").scaled(70 * SCALE, 70 * SCALE, Qt::KeepAspectRatio));
+    tutorialButton->setPos(30 * SCALE, 30 * SCALE);
+    scene->addItem(tutorialButton);
+    tutorialButton->setData(0, "tutorial");
+    
+    // 添加难度选择文字
+    difficultyText = new QGraphicsTextItem();
+    difficultyText->setPlainText("选择难度：\n1 - 简单\n2 - 中等\n3 - 困难");
+    QFont diffFont("STKaiti", 28 * SCALE, QFont::Bold, true);
+    diffFont.setItalic(true);
+    difficultyText->setFont(diffFont);
+    difficultyText->setDefaultTextColor(Qt::black);
+    difficultyText->setPos(SCREEN_WIDTH/2 - difficultyText->boundingRect().width()/2, 300 * SCALE);
+    scene->addItem(difficultyText);
+    
+    // 重启游戏主循环
+    gameTimer->start(16);
 }
 
 void MainWindow::gameLoop()
@@ -668,6 +840,10 @@ void MainWindow::checkCollisions()
     if (scoreChanged && scoreText) {
         scoreText->setPlainText("得分: " + QString::number(score));
     }
+    
+    if (healthText && player) {
+        healthText->setPlainText("生命: " + QString::number(player->getHealth()));
+    }
 }
 
 void MainWindow::gameOver()
@@ -679,6 +855,12 @@ void MainWindow::gameOver()
     enemyBulletTimer->stop();
     goldTimer->stop();
     energyTimer->stop();
+    
+    // 清理暂停相关的指针
+    pauseButton = nullptr;
+    continueButton = nullptr;
+    pauseOverlay = nullptr;
+    gamePaused = false;
     
     if (currentSurvivalTime > longestSurvivalTime) {
         longestSurvivalTime = currentSurvivalTime;
@@ -701,12 +883,26 @@ void MainWindow::gameOver()
     scene->addItem(overlay);
 
     QGraphicsTextItem *gameOverText = new QGraphicsTextItem();
-    gameOverText->setPlainText("游戏结束");
+    if (tutorialPracticeMode) {
+        // 练习模式结束，显示祝贺通关
+        gameOverText->setPlainText("🎉 恭喜通关新手教程！");
+        gameOverText->setDefaultTextColor(Qt::yellow);
+    } else {
+        gameOverText->setPlainText("游戏结束");
+        gameOverText->setDefaultTextColor(Qt::white);
+    }
     QFont titleFont("STKaiti", 56 * SCALE, QFont::Bold);
     gameOverText->setFont(titleFont);
-    gameOverText->setDefaultTextColor(Qt::white);
     gameOverText->setPos(w/2 - gameOverText->boundingRect().width()/2, 60 * SCALE);
     scene->addItem(gameOverText);
+    
+    // 保存练习模式状态（用于后面的判断）
+    bool wasTutorialPractice = tutorialPracticeMode;
+    
+    // 如果是练习模式，重置练习模式标志
+    if (tutorialPracticeMode) {
+        tutorialPracticeMode = false;
+    }
 
     animatedScore = 0;
     scoreDisplayText = new QGraphicsTextItem();
@@ -721,26 +917,37 @@ void MainWindow::gameOver()
     connect(scoreAnimationTimer, &QTimer::timeout, this, &MainWindow::updateScoreAnimation);
     scoreAnimationTimer->start(20);
 
-    int stars = calculateStars(score);
-    QString ratingStr;
-    for (int i = 0; i < 5; i++) {
-        ratingStr += (i < stars) ? "⭐" : "☆";
-    }
-    QGraphicsTextItem *ratingText = new QGraphicsTextItem();
-    ratingText->setPlainText(ratingStr);
-    QFont starFont("Arial", 36 * SCALE);
-    ratingText->setFont(starFont);
-    ratingText->setPos(w/2 - ratingText->boundingRect().width()/2, 220 * SCALE);
-    scene->addItem(ratingText);
+    // 练习模式显示鼓励语，正式游戏显示星级评分
+    if (wasTutorialPractice) {
+        QGraphicsTextItem *congratText = new QGraphicsTextItem();
+        congratText->setPlainText("🐸 你已经掌握了基本操作！\n🎮 现在可以开始真正的冒险了！");
+        QFont congratsFont("STKaiti", 24 * SCALE);
+        congratText->setFont(congratsFont);
+        congratText->setDefaultTextColor(Qt::black);
+        congratText->setPos(w/2 - congratText->boundingRect().width()/2, 220 * SCALE);
+        scene->addItem(congratText);
+    } else {
+        int stars = calculateStars(score);
+        QString ratingStr;
+        for (int i = 0; i < 5; i++) {
+            ratingStr += (i < stars) ? "⭐" : "☆";
+        }
+        QGraphicsTextItem *ratingText = new QGraphicsTextItem();
+        ratingText->setPlainText(ratingStr);
+        QFont starFont("Arial", 36 * SCALE);
+        ratingText->setFont(starFont);
+        ratingText->setPos(w/2 - ratingText->boundingRect().width()/2, 220 * SCALE);
+        scene->addItem(ratingText);
 
-    QString comment = getComment(stars);
-    QGraphicsTextItem *commentText = new QGraphicsTextItem();
-    commentText->setPlainText(comment);
-    QFont subFont("STKaiti", 26 * SCALE);
-    commentText->setFont(subFont);
-    commentText->setDefaultTextColor(Qt::lightGray);
-    commentText->setPos(w/2 - commentText->boundingRect().width()/2, 290 * SCALE);
-    scene->addItem(commentText);
+        QString comment = getComment(stars);
+        QGraphicsTextItem *commentText = new QGraphicsTextItem();
+        commentText->setPlainText(comment);
+        QFont subFont("STKaiti", 26 * SCALE);
+        commentText->setFont(subFont);
+        commentText->setDefaultTextColor(Qt::lightGray);
+        commentText->setPos(w/2 - commentText->boundingRect().width()/2, 290 * SCALE);
+        scene->addItem(commentText);
+    }
 
     QString statsStr = QString("击杀: %1  |  金币: %2  |  时间: %3分%4秒  |  连击: %5")
         .arg(killCount).arg(goldCount).arg(currentSurvivalTime / 60).arg(currentSurvivalTime % 60).arg(maxComboCount);
@@ -751,18 +958,14 @@ void MainWindow::gameOver()
     statsText->setPos(w/2 - statsText->boundingRect().width()/2, 360 * SCALE);
     scene->addItem(statsText);
 
-    QGraphicsTextItem *highScoreText = new QGraphicsTextItem();
-    highScoreText->setPlainText("最高分: " + QString::number(highScore));
-    highScoreText->setFont(QFont("STKaiti", 18 * SCALE));
-    highScoreText->setDefaultTextColor(Qt::cyan);
-    highScoreText->setPos(w/2 - highScoreText->boundingRect().width()/2, 390 * SCALE);
-    scene->addItem(highScoreText);
-
-    restartButton = new QGraphicsPixmapItem();
-    restartButton->setPixmap(QPixmap("restart1.png").scaled(120 * SCALE, 120 * SCALE, Qt::KeepAspectRatio));
-    restartButton->setPos(w/2 - 60 * SCALE, 400 * SCALE);
-    restartButton->setData(0, "restart");
-    scene->addItem(restartButton);
+    if (!wasTutorialPractice) {
+        QGraphicsTextItem *highScoreText = new QGraphicsTextItem();
+        highScoreText->setPlainText("最高分: " + QString::number(highScore));
+        highScoreText->setFont(QFont("STKaiti", 18 * SCALE));
+        highScoreText->setDefaultTextColor(Qt::cyan);
+        highScoreText->setPos(w/2 - highScoreText->boundingRect().width()/2, 390 * SCALE);
+        scene->addItem(highScoreText);
+    }
 
     achievementButton = new QGraphicsPixmapItem();
     achievementButton->setPixmap(QPixmap("achievements.png").scaled(60 * SCALE, 60 * SCALE, Qt::KeepAspectRatio));
@@ -931,12 +1134,12 @@ ButterflyEnemy::ButterflyEnemy(bool isType1, int difficulty, QGraphicsItem *pare
     
     if (type1) {
         speed = QRandomGenerator::global()->bounded(speedMin, speedMax + 1) * SCALE;
-        setPixmap(QPixmap("butterfly_pink1.png").scaled(130 * SCALE, 130 * SCALE, Qt::KeepAspectRatio));
+        setPixmap(QPixmap("butterflypink.png").scaled(90 * SCALE, 90 * SCALE, Qt::KeepAspectRatio));
         health = 1;
         maxHealth = 1;
     } else {
         speed = QRandomGenerator::global()->bounded(speedMin, speedMax + 1) * SCALE;
-        setPixmap(QPixmap("butterfly1.png").scaled(110 * SCALE, 110 * SCALE, Qt::KeepAspectRatio));
+        setPixmap(QPixmap("butterflyblue.png").scaled(80 * SCALE, 80 * SCALE, Qt::KeepAspectRatio));
         health = 3;
         maxHealth = 3;
         
@@ -973,13 +1176,15 @@ BubbleBullet::BubbleBullet(BubbleBullet::BulletType type, int damageVal, QGraphi
 {
     if (bulletType == Enemy) {
         speed = 6 * SCALE;
-        setPixmap(QPixmap("bullet_pink.png").scaled(50 * SCALE, 50 * SCALE, Qt::KeepAspectRatio));
+        setPixmap(QPixmap("bullet.png").scaled(35 * SCALE, 35 * SCALE, Qt::KeepAspectRatio));
     } else if (bulletType == Red) {
         speed = 12 * SCALE;
-        setPixmap(QPixmap("bubble_red.png").scaled(35 * SCALE, 35 * SCALE, Qt::KeepAspectRatio));
+        setPixmap(QPixmap("bubblered.png").scaled(25 * SCALE, 25 * SCALE, Qt::KeepAspectRatio));
     } else {
         speed = 10 * SCALE;
-        setPixmap(QPixmap("bubble.png").scaled(30 * damage * SCALE, 30 * damage * SCALE, Qt::KeepAspectRatio));
+        // 子弹加强后尺寸只略微增加，不随伤害线性增长
+        int bulletSize = 22 + (damage - 1) * 5;
+        setPixmap(QPixmap("bubblegreen.png").scaled(bulletSize * SCALE, bulletSize * SCALE, Qt::KeepAspectRatio));
     }
 }
 
@@ -996,7 +1201,7 @@ GoldItem::GoldItem(QGraphicsItem *parent)
     : QGraphicsPixmapItem(parent)
 {
     speed = 3 * SCALE;
-    setPixmap(QPixmap("gold.png").scaled(60 * SCALE, 60 * SCALE, Qt::KeepAspectRatio));
+    setPixmap(QPixmap("gold1.png").scaled(35 * SCALE, 35 * SCALE, Qt::KeepAspectRatio));
 }
 
 void GoldItem::updatePosition()
@@ -1008,7 +1213,7 @@ EnergyItem::EnergyItem(QGraphicsItem *parent)
     : QGraphicsPixmapItem(parent)
 {
     speed = 2 * SCALE;
-    setPixmap(QPixmap("bubble_purple.png").scaled(50 * SCALE, 50 * SCALE, Qt::KeepAspectRatio));
+    setPixmap(QPixmap("bubblepurple.png").scaled(35 * SCALE, 35 * SCALE, Qt::KeepAspectRatio));
 }
 
 void EnergyItem::updatePosition()
@@ -1086,7 +1291,7 @@ void MainWindow::updateShieldUI()
     
     for (int i = 0; i < shieldCount; i++) {
         QGraphicsPixmapItem *icon = new QGraphicsPixmapItem();
-        icon->setPixmap(QPixmap("defend.png").scaled(iconSize, iconSize, Qt::KeepAspectRatio));
+        icon->setPixmap(QPixmap("defence.png").scaled(iconSize, iconSize, Qt::KeepAspectRatio));
         icon->setPos(startX - i * (iconSize + spacing), startY);
         scene->addItem(icon);
         shieldIcons.append(icon);
@@ -1399,5 +1604,542 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         closeAchievementUI();
         return true;
     }
+    if (tutorialView && obj == tutorialView->viewport() && event->type() == QEvent::MouseButtonPress) {
+        tutorialStep++;
+        nextTutorialStep();
+        return true;
+    }
     return QMainWindow::eventFilter(obj, event);
+}
+
+// 新手引导系统
+bool MainWindow::isFirstTimePlaying()
+{
+    QSettings settings("FrogMage", "Game");
+    return !settings.contains("hasPlayedBefore");
+}
+
+void MainWindow::showTutorial()
+{
+    if (tutorialActive) return;
+    
+    tutorialActive = true;
+    tutorialStep = 0;
+    tutorialPracticeMode = false;
+    
+    int w = view->width();
+    int h = view->height();
+    
+    tutorialScene = new QGraphicsScene(this);
+    QPixmap bgPixmap("background5.png");
+    if (!bgPixmap.isNull()) {
+        tutorialScene->setBackgroundBrush(QBrush(bgPixmap.scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)));
+    } else {
+        tutorialScene->setBackgroundBrush(QBrush(QColor(0, 0, 0, 200)));
+    }
+    
+    tutorialView = new QGraphicsView(tutorialScene, this);
+    tutorialView->setGeometry(0, 0, w, h);
+    tutorialView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tutorialView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    tutorialView->show();
+    
+    nextTutorialStep();
+}
+
+void MainWindow::nextTutorialStep()
+{
+    // 清除上一步的内容
+    foreach (QGraphicsTextItem *text, tutorialTexts) {
+        tutorialScene->removeItem(text);
+        delete text;
+    }
+    tutorialTexts.clear();
+    
+    foreach (QGraphicsItem *item, tutorialItems) {
+        tutorialScene->removeItem(item);
+        delete item;
+    }
+    tutorialItems.clear();
+    
+    int w = view->width();
+    int h = view->height();
+    
+    QGraphicsTextItem *title = new QGraphicsTextItem();
+    QFont titleFont("STKaiti", 36 * SCALE, QFont::Bold);
+    title->setFont(titleFont);
+    title->setDefaultTextColor(Qt::darkBlue);
+    tutorialTexts.append(title);
+    
+    QGraphicsTextItem *content = new QGraphicsTextItem();
+    QFont contentFont("STKaiti", 24 * SCALE);
+    content->setDefaultTextColor(Qt::darkBlue);
+    
+    QGraphicsTextItem *tip = new QGraphicsTextItem();
+    QFont tipFont("STKaiti", 20 * SCALE);
+    tip->setFont(tipFont);
+    tip->setDefaultTextColor(Qt::cyan);
+    tutorialTexts.append(tip);
+    
+    switch (tutorialStep) {
+    case 0: {
+        title->setPlainText("🎮 欢迎来到孤独的蛙法师！");
+        title->setPos(w/2 - title->boundingRect().width()/2, 50 * SCALE);
+        tutorialScene->addItem(title);
+        
+        content->setPlainText("🐸 你将扮演一只可爱的青蛙法师\n"
+                             "🎯 你的任务是消灭飞来的蝴蝶敌人\n"
+                             "💎 收集金币来恢复血量\n\n"
+                             "准备好了吗？让我们开始学习吧！");
+        content->setFont(contentFont);
+        content->setPos(w/2 - content->boundingRect().width()/2, 150 * SCALE);
+        tutorialScene->addItem(content);
+        tutorialTexts.append(content);
+        
+        // 绘制青蛙图标动画（下移位置）
+        QGraphicsPixmapItem *frogIcon = new QGraphicsPixmapItem(QPixmap("frog.png").scaled(100 * SCALE, 100 * SCALE));
+        frogIcon->setPos(w/2 - 50 * SCALE, 320 * SCALE);
+        tutorialScene->addItem(frogIcon);
+        tutorialItems.append(frogIcon);
+        
+        tip->setPlainText("点击屏幕继续 →");
+        tip->setPos(w/2 - tip->boundingRect().width()/2, h - 80 * SCALE);
+        tutorialScene->addItem(tip);
+        break;
+    }
+    case 1: {
+        title->setPlainText("🎹 移动操作");
+        title->setPos(w/2 - title->boundingRect().width()/2, 50 * SCALE);
+        tutorialScene->addItem(title);
+        
+        content->setPlainText("使用 ← → 方向键或 A D 键来移动青蛙\n\n"
+                             "◀️ A / ← : 向左移动\n"
+                             "▶️ D / → : 向右移动");
+        content->setFont(contentFont);
+        content->setPos(w/2 - content->boundingRect().width()/2, 150 * SCALE);
+        tutorialScene->addItem(content);
+        tutorialTexts.append(content);
+        
+        tip->setPlainText("点击屏幕继续 →");
+        tip->setPos(w/2 - tip->boundingRect().width()/2, h - 80 * SCALE);
+        tutorialScene->addItem(tip);
+        break;
+    }
+    case 2: {
+        title->setPlainText("🎯 攻击操作");
+        title->setPos(w/2 - title->boundingRect().width()/2, 50 * SCALE);
+        tutorialScene->addItem(title);
+        
+        content->setPlainText("自动发射泡泡攻击敌人\n\n"
+                             "⌨️ Q 键：发射特殊红色泡泡\n\n"
+                             "红色泡泡可以消灭粉色蝴蝶！");
+        content->setFont(contentFont);
+        content->setPos(w/2 - content->boundingRect().width()/2, 150 * SCALE);
+        tutorialScene->addItem(content);
+        tutorialTexts.append(content);
+        
+        tip->setPlainText("点击屏幕继续 →");
+        tip->setPos(w/2 - tip->boundingRect().width()/2, h - 80 * SCALE);
+        tutorialScene->addItem(tip);
+        break;
+    }
+    case 3: {
+        title->setPlainText("🛡️ 护盾操作");
+        title->setPos(w/2 - title->boundingRect().width()/2, 50 * SCALE);
+        tutorialScene->addItem(title);
+        
+        content->setPlainText("击杀敌人有20%几率掉落护盾\n\n"
+                             "按空格键激活护盾获得无敌效果\n\n"
+                             "护盾会累积在右上角显示");
+        content->setFont(contentFont);
+        content->setPos(w/2 - content->boundingRect().width()/2, 150 * SCALE);
+        tutorialScene->addItem(content);
+        tutorialTexts.append(content);
+        
+        tip->setPlainText("点击屏幕继续 →");
+        tip->setPos(w/2 - tip->boundingRect().width()/2, h - 80 * SCALE);
+        tutorialScene->addItem(tip);
+        break;
+    }
+    case 4: {
+        title->setPlainText("💎 道具系统");
+        title->setPos(w/2 - title->boundingRect().width()/2, 50 * SCALE);
+        tutorialScene->addItem(title);
+        
+        content->setPlainText("🔵 能量球：增强子弹威力（持续3秒）\n"
+                             "🟡 金币：恢复血量\n"
+                             "🛡️ 护盾：积累后可激活无敌");
+        content->setFont(contentFont);
+        content->setPos(w/2 - content->boundingRect().width()/2, 150 * SCALE);
+        tutorialScene->addItem(content);
+        tutorialTexts.append(content);
+        
+        tip->setPlainText("点击屏幕继续 →");
+        tip->setPos(w/2 - tip->boundingRect().width()/2, h - 80 * SCALE);
+        tutorialScene->addItem(tip);
+        break;
+    }
+    case 5: {
+        title->setPlainText("🏆 成就系统");
+        title->setPos(w/2 - title->boundingRect().width()/2, 50 * SCALE);
+        tutorialScene->addItem(title);
+        
+        content->setPlainText("击杀成就：击杀一定数量敌人\n"
+                             "金币成就：收集一定数量金币\n"
+                             "时间成就：存活一定时间\n\n"
+                             "完成成就获得成就感！");
+        content->setFont(contentFont);
+        content->setPos(w/2 - content->boundingRect().width()/2, 150 * SCALE);
+        tutorialScene->addItem(content);
+        tutorialTexts.append(content);
+        
+        tip->setPlainText("点击屏幕继续 →");
+        tip->setPos(w/2 - tip->boundingRect().width()/2, h - 80 * SCALE);
+        tutorialScene->addItem(tip);
+        break;
+    }
+    case 6: {
+        title->setPlainText("⚙️ 快捷键提示");
+        title->setPos(w/2 - title->boundingRect().width()/2, 50 * SCALE);
+        tutorialScene->addItem(title);
+        
+        content->setPlainText("⏸️ 暂停按钮：点击右上角暂停游戏\n"
+                             "◀️ ESC 键：随时返回开始界面\n\n"
+                             "游戏中遇到问题可以随时按ESC退出！");
+        content->setFont(contentFont);
+        content->setPos(w/2 - content->boundingRect().width()/2, 150 * SCALE);
+        tutorialScene->addItem(content);
+        tutorialTexts.append(content);
+        
+        tip->setPlainText("点击屏幕开始实战练习！");
+        tip->setPos(w/2 - tip->boundingRect().width()/2, h - 80 * SCALE);
+        tutorialScene->addItem(tip);
+        break;
+    }
+    case 7: {
+        // 实战练习模式
+        closeTutorial();
+        startTutorialGame();
+        return;
+    }
+    default:
+        closeTutorial();
+        return;
+    }
+    
+    // 安装事件过滤器处理点击
+    tutorialView->viewport()->installEventFilter(this);
+}
+
+void MainWindow::closeTutorial()
+{
+    if (!tutorialActive) return;
+    
+    // 清理场景
+    foreach (QGraphicsTextItem *text, tutorialTexts) {
+        tutorialScene->removeItem(text);
+        delete text;
+    }
+    tutorialTexts.clear();
+    
+    foreach (QGraphicsItem *item, tutorialItems) {
+        tutorialScene->removeItem(item);
+        delete item;
+    }
+    tutorialItems.clear();
+    
+    // 移除视图
+    if (tutorialView) {
+        tutorialView->viewport()->removeEventFilter(this);
+        tutorialView->hide();
+        delete tutorialView;
+        tutorialView = nullptr;
+    }
+    
+    if (tutorialScene) {
+        delete tutorialScene;
+        tutorialScene = nullptr;
+    }
+    
+    tutorialActive = false;
+    
+    // 恢复主视图
+    if (view) {
+        view->show();
+    }
+}
+
+void MainWindow::startTutorialGame()
+{
+    // 确保主视图存在
+    if (!view || !scene) {
+        return;
+    }
+    
+    tutorialPracticeMode = true;
+    
+    // 标记已完成教程
+    QSettings settings("FrogMage", "Game");
+    settings.setValue("hasPlayedBefore", true);
+    
+    // 开始一个简单的练习模式游戏
+    difficultySelected = true;
+    gameStarted = true;
+    gameRunning = true;
+    score = 0;
+    killCount = 0;
+    goldCount = 0;
+    comboCount = 0;
+    maxComboCount = 0;
+    currentSurvivalTime = 0;
+    gamePaused = false;
+    
+    // 清空敌人和子弹列表
+    enemies.clear();
+    bullets.clear();
+    
+    // 停止所有定时器
+    gameTimer->stop();
+    enemyTimer->stop();
+    bulletTimer->stop();
+    enemyBulletTimer->stop();
+    goldTimer->stop();
+    energyTimer->stop();
+    
+    // 清空场景
+    scene->clear();
+    
+    // 设置游戏背景
+    view->setBackgroundBrush(QBrush(QImage("background.png").scaled(view->width(), view->height())));
+    
+    // 重置玩家状态
+    player->setPos(view->width()/2 - player->pixmap().width()/2, view->height() - player->pixmap().height() + 10 * SCALE);
+    player->resetHealth();
+    // 练习模式生命值设为3（确保正确设置）
+    while (player->getHealth() > 3) {
+        player->takeDamage(1);
+    }
+    player->setShielded(false);
+    player->setShieldCount(0);
+    
+    // 确保玩家不在场景中后再添加
+    if (player->scene() != scene) {
+        scene->addItem(player);
+    }
+    
+    // 添加得分显示
+    scoreText = new QGraphicsTextItem();
+    scoreText->setPlainText("得分: 0");
+    QFont scoreFont("STKaiti", 20 * SCALE, QFont::Bold);
+    scoreText->setFont(scoreFont);
+    scoreText->setDefaultTextColor(Qt::black);
+    scoreText->setPos(10 * SCALE, 10 * SCALE);
+    scene->addItem(scoreText);
+    
+    // 添加生命值显示
+    healthText = new QGraphicsTextItem();
+    healthText->setPlainText("生命: " + QString::number(player->getHealth()));
+    healthText->setFont(scoreFont);
+    healthText->setDefaultTextColor(Qt::red);
+    healthText->setPos(10 * SCALE, 40 * SCALE);
+    scene->addItem(healthText);
+    
+    // 添加练习模式提示
+    QGraphicsTextItem *tutorialHint = new QGraphicsTextItem();
+    tutorialHint->setPlainText("🎮 练习模式 - 按 ESC 键退出练习");
+    QFont hintFont("STKaiti", 18 * SCALE);
+    tutorialHint->setFont(hintFont);
+    tutorialHint->setDefaultTextColor(Qt::darkBlue);
+    tutorialHint->setPos(view->width()/2 - tutorialHint->boundingRect().width()/2, 10 * SCALE);
+    scene->addItem(tutorialHint);
+    
+    // 添加暂停按钮
+    pauseButton = new QGraphicsPixmapItem();
+    pauseButton->setPixmap(QPixmap("stop.png").scaled(50 * SCALE, 50 * SCALE, Qt::KeepAspectRatio));
+    pauseButton->setPos(view->width() - 60 * SCALE, 50 * SCALE);
+    scene->addItem(pauseButton);
+    pauseButton->setData(0, "pause");
+    
+    // 启动游戏循环（降低难度）
+    gameTimer->start(16);
+    enemyTimer->start(2000);
+    bulletTimer->start(800);
+    goldTimer->start(4000);
+    energyTimer->start(8000);
+    survivalTimer->start(1000);
+    
+    // 显示主视图
+    view->show();
+}
+
+void MainWindow::endTutorialGame()
+{
+    if (!tutorialPracticeMode) return;
+    
+    tutorialPracticeMode = false;
+    
+    // 停止所有定时器
+    gameTimer->stop();
+    enemyTimer->stop();
+    bulletTimer->stop();
+    goldTimer->stop();
+    energyTimer->stop();
+    
+    // 返回开始界面
+    gameRunning = false;
+    gameStarted = false;
+    difficultySelected = false;
+    
+    scene->clear();
+    
+    // 重新显示开始界面
+    titleText = new QGraphicsTextItem();
+    titleText->setPlainText("孤独的蛙法师");
+    QFont font("STKaiti", 48 * SCALE, QFont::Bold, true);
+    font.setItalic(true);
+    titleText->setFont(font);
+    titleText->setDefaultTextColor(Qt::black);
+    titleText->setPos(SCREEN_WIDTH/2 - titleText->boundingRect().width()/2, 150 * SCALE);
+    scene->addItem(titleText);
+    
+    // 添加新手引导按钮
+    QGraphicsPixmapItem *tutorialButton = new QGraphicsPixmapItem();
+    tutorialButton->setPixmap(QPixmap("lead.png").scaled(70 * SCALE, 70 * SCALE, Qt::KeepAspectRatio));
+    tutorialButton->setPos(30 * SCALE, 30 * SCALE);
+    scene->addItem(tutorialButton);
+    tutorialButton->setData(0, "tutorial");
+    
+    QGraphicsTextItem *tutorialLabel = new QGraphicsTextItem("新手引导");
+    QFont labelFont("STKaiti", 18 * SCALE);
+    tutorialLabel->setFont(labelFont);
+    tutorialLabel->setDefaultTextColor(Qt::darkBlue);
+    tutorialLabel->setPos(30 * SCALE, 100 * SCALE);
+    scene->addItem(tutorialLabel);
+    
+    difficultyText = new QGraphicsTextItem();
+    difficultyText->setPlainText("选择难度：\n1 - 简单\n2 - 中等\n3 - 困难");
+    QFont diffFont("STKaiti", 28 * SCALE, QFont::Bold, true);
+    diffFont.setItalic(true);
+    difficultyText->setFont(diffFont);
+    difficultyText->setDefaultTextColor(Qt::black);
+    difficultyText->setPos(SCREEN_WIDTH/2 - difficultyText->boundingRect().width()/2, 300 * SCALE);
+    scene->addItem(difficultyText);
+    
+    // 重新启动游戏循环（只处理输入）
+    gameTimer->start(16);
+}
+
+void MainWindow::togglePause()
+{
+    if (gamePaused) {
+        // 继续游戏
+        hidePauseMenu();
+        gamePaused = false;
+        
+        // 恢复游戏运行
+        gameRunning = true;
+        
+        // 安全地恢复定时器
+        if (enemyTimer) enemyTimer->start(1500);
+        if (bulletTimer) bulletTimer->start(300);
+        if (enemyBulletTimer) enemyBulletTimer->start(3000);
+        if (goldTimer) goldTimer->start(4000);
+        if (energyTimer) energyTimer->start(4000);
+        
+        // 显示暂停按钮
+        if (pauseButton && !pauseButton->scene()) {
+            scene->addItem(pauseButton);
+        }
+        if (pauseButton) {
+            pauseButton->setVisible(true);
+        }
+    } else {
+        // 暂停游戏
+        gamePaused = true;
+        gameRunning = false;
+        
+        // 安全地停止定时器
+        if (enemyTimer) enemyTimer->stop();
+        if (bulletTimer) bulletTimer->stop();
+        if (enemyBulletTimer) enemyBulletTimer->stop();
+        if (goldTimer) goldTimer->stop();
+        if (energyTimer) energyTimer->stop();
+        
+        // 隐藏暂停按钮
+        if (pauseButton) {
+            pauseButton->setVisible(false);
+        }
+        
+        showPauseMenu();
+    }
+}
+
+void MainWindow::showPauseMenu()
+{
+    int w = view->width();
+    int h = view->height();
+    
+    // 创建半透明遮罩
+    pauseOverlay = new QGraphicsRectItem(0, 0, w, h);
+    pauseOverlay->setBrush(QBrush(QColor(0, 0, 0, 150)));
+    pauseOverlay->setZValue(100);
+    scene->addItem(pauseOverlay);
+    
+    // 添加暂停标题
+    QGraphicsTextItem *pauseTitle = new QGraphicsTextItem("游戏暂停");
+    QFont titleFont("STKaiti", 48 * SCALE, QFont::Bold);
+    pauseTitle->setFont(titleFont);
+    pauseTitle->setDefaultTextColor(Qt::white);
+    pauseTitle->setPos(w/2 - pauseTitle->boundingRect().width()/2, h/2 - 150 * SCALE);
+    pauseTitle->setZValue(101);
+    scene->addItem(pauseTitle);
+    
+    // 添加继续按钮
+    continueButton = new QGraphicsPixmapItem();
+    continueButton->setPixmap(QPixmap("continue.png").scaled(100 * SCALE, 100 * SCALE, Qt::KeepAspectRatio));
+    continueButton->setPos(w/2 - 50 * SCALE, h/2 - 50 * SCALE);
+    continueButton->setZValue(101);
+    scene->addItem(continueButton);
+    
+    // 添加提示文字
+    QGraphicsTextItem *tipText = new QGraphicsTextItem("点击继续按钮或按空格键继续游戏");
+    QFont tipFont("STKaiti", 20 * SCALE);
+    tipText->setFont(tipFont);
+    tipText->setDefaultTextColor(Qt::white);
+    tipText->setPos(w/2 - tipText->boundingRect().width()/2, h/2 + 80 * SCALE);
+    tipText->setZValue(101);
+    scene->addItem(tipText);
+}
+
+void MainWindow::hidePauseMenu()
+{
+    // 移除暂停菜单元素
+    if (pauseOverlay) {
+        scene->removeItem(pauseOverlay);
+        delete pauseOverlay;
+        pauseOverlay = nullptr;
+    }
+    
+    if (continueButton) {
+        scene->removeItem(continueButton);
+        delete continueButton;
+        continueButton = nullptr;
+    }
+    
+    // 移除所有暂停相关的文字（使用安全的迭代方式）
+    QList<QGraphicsTextItem*> itemsToRemove;
+    foreach (QGraphicsItem *item, scene->items()) {
+        QGraphicsTextItem *textItem = dynamic_cast<QGraphicsTextItem*>(item);
+        if (textItem) {
+            QString text = textItem->toPlainText();
+            if (text == "游戏暂停" || text == "点击继续按钮或按空格键继续游戏") {
+                itemsToRemove.append(textItem);
+            }
+        }
+    }
+    
+    foreach (QGraphicsTextItem *item, itemsToRemove) {
+        scene->removeItem(item);
+        delete item;
+    }
 }

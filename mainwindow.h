@@ -10,6 +10,7 @@
 #include <QKeyEvent>
 #include <QList>
 #include <QSet>
+#include <QSettings>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -78,6 +79,7 @@ private slots:
     void updateShieldUI();
     void gameOver();
     void restartGame();
+    void returnToStartScreen();
     int calculateStars(int score);
     QString getComment(int stars);
     void updateScoreAnimation();
@@ -116,11 +118,11 @@ private:
     QGraphicsTextItem *titleText;
     QGraphicsTextItem *difficultyText;
     QGraphicsTextItem *scoreText;
+    QGraphicsTextItem *healthText;
     QGraphicsTextItem *highScoreText;
     QList<QGraphicsPixmapItem*> shieldIcons;
     QGraphicsPixmapItem *playerShieldEffect;
     QGraphicsPixmapItem *achievementButton;
-    QGraphicsPixmapItem *restartButton;
     QGraphicsTextItem *scoreDisplayText;
     QTimer *scoreAnimationTimer;
     int animatedScore;
@@ -155,6 +157,30 @@ private:
     void showAchievementUI();
     void closeAchievementUI();
     bool eventFilter(QObject *obj, QEvent *event);
+    
+    // 新手引导系统
+    bool isFirstTimePlaying();
+    void showTutorial();
+    void nextTutorialStep();
+    void closeTutorial();
+    void startTutorialGame();
+    void endTutorialGame();
+    QGraphicsScene *tutorialScene;
+    QGraphicsView *tutorialView;
+    QList<QGraphicsTextItem*> tutorialTexts;
+    QList<QGraphicsItem*> tutorialItems;
+    int tutorialStep;
+    bool tutorialActive;
+    bool tutorialPracticeMode;
+    
+    // 暂停功能
+    bool gamePaused;
+    QGraphicsPixmapItem *pauseButton;
+    QGraphicsPixmapItem *continueButton;
+    QGraphicsRectItem *pauseOverlay;
+    void togglePause();
+    void showPauseMenu();
+    void hidePauseMenu();
 };
 
 class FrogPlane : public QObject, public QGraphicsPixmapItem

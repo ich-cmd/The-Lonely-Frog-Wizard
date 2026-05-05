@@ -5,6 +5,7 @@ D:/QT/p1/mainwindow.h
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/QObject
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/QRect
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/QSet
+ mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/QSettings
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/QSize
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/QSizeF
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/QTimer
@@ -97,6 +98,7 @@ D:/QT/p1/mainwindow.h
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/qscopedpointer.h
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/qscopeguard.h
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/qset.h
+ mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/qsettings.h
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/qshareddata.h
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/qshareddata_impl.h
  mdp:C:/Qt/6.10.2/mingw_64/include/QtCore/qsharedpointer.h
@@ -423,6 +425,6 @@ D:/QT/p1/mainwindow.h
  mdp:C:/Qt/Tools/mingw1310_64/x86_64-w64-mingw32/include/wchar.h
  mdp:D:/QT/p1/build/Desktop_Qt_6_10_2_MinGW_64_bit-Debug/p1_autogen/moc_predefs.h
  mdp:D:/QT/p1/mainwindow.h
+D:/QT/p1/main.cpp
 D:/QT/p1/mainwindow.cpp
  uic:./ui_mainwindow.h
-D:/QT/p1/main.cpp

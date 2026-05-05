@@ -437,5 +437,7 @@ CMakeFiles/p1.dir/main.cpp.obj: D:\QT\p1\main.cpp D:\QT\p1\mainwindow.h \
  C:/Qt/6.10.2/mingw_64/include/QtCore/QList \
  C:/Qt/6.10.2/mingw_64/include/QtCore/QSet \
  C:/Qt/6.10.2/mingw_64/include/QtCore/qset.h \
+ C:/Qt/6.10.2/mingw_64/include/QtCore/QSettings \
+ C:/Qt/6.10.2/mingw_64/include/QtCore/qsettings.h \
  C:/Qt/6.10.2/mingw_64/include/QtWidgets/QApplication \
  C:/Qt/6.10.2/mingw_64/include/QtWidgets/qapplication.h

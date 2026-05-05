@@ -4,6 +4,7 @@ D:/QT/p1/build/Desktop_Qt_6_10_2_MinGW_64_bit-Debug/p1_autogen/EWIEGA46WW/moc_ma
   C:/Qt/6.10.2/mingw_64/include/QtCore/QObject \
   C:/Qt/6.10.2/mingw_64/include/QtCore/QRect \
   C:/Qt/6.10.2/mingw_64/include/QtCore/QSet \
+  C:/Qt/6.10.2/mingw_64/include/QtCore/QSettings \
   C:/Qt/6.10.2/mingw_64/include/QtCore/QSize \
   C:/Qt/6.10.2/mingw_64/include/QtCore/QSizeF \
   C:/Qt/6.10.2/mingw_64/include/QtCore/QTimer \
@@ -96,6 +97,7 @@ D:/QT/p1/build/Desktop_Qt_6_10_2_MinGW_64_bit-Debug/p1_autogen/EWIEGA46WW/moc_ma
   C:/Qt/6.10.2/mingw_64/include/QtCore/qscopedpointer.h \
   C:/Qt/6.10.2/mingw_64/include/QtCore/qscopeguard.h \
   C:/Qt/6.10.2/mingw_64/include/QtCore/qset.h \
+  C:/Qt/6.10.2/mingw_64/include/QtCore/qsettings.h \
   C:/Qt/6.10.2/mingw_64/include/QtCore/qshareddata.h \
   C:/Qt/6.10.2/mingw_64/include/QtCore/qshareddata_impl.h \
   C:/Qt/6.10.2/mingw_64/include/QtCore/qsharedpointer.h \
